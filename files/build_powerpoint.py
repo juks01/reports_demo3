@@ -22,18 +22,22 @@ HISTORY_PATH = FILES_DIR / HISTORY_FILENAME
 WORKBOOK_EXTENSION = ".xlsx"
 POWERPOINT_EXTENSION = ".pptx"
 
-# Workbook sheet and column names
-SOURCE_SHEET_NAME = "Sheet1"
-FULL_DATA_SHEET = "Full data"
-LATEST_MONTH_SHEET = "Latest-Month"
-TWELVE_MONTH_SHEET = "12-Month"
-YEAR_COLUMN = "Year"
-MONTH_COLUMN = "Month"
-ACCOUNT_COLUMN = "AName"
-PARTNER_COLUMN = "PName"
-AMOUNT_COLUMN = "Amount"
-YEAR_MONTH_COLUMN = "Year-Month"
-MONTHLY_AMOUNT_COLUMN = "Amount"
+# Source history sheet and column names
+SOURCE_HISTORY_SHEET_NAME = "Sheet1"
+SOURCE_YEAR_COLUMN = "Year11"
+SOURCE_MONTH_COLUMN = "Month22"
+SOURCE_ACCOUNT_COLUMN = "AName"
+SOURCE_PARTNER_COLUMN = "PName44"
+SOURCE_AMOUNT_COLUMN = "Amount55"
+
+# Target workbook sheet and column names
+TARGET_FULL_DATA_SHEET = "Full data1"
+TARGET_LATEST_MONTH_SHEET = "Latest-Month2"
+TARGET_TWELVE_MONTH_SHEET = "12-Month3"
+TARGET_PARTNER_COLUMN = "PName44"
+TARGET_AMOUNT_COLUMN = "Amount55"
+TARGET_YEAR_MONTH_COLUMN = "Year-Month66"
+TARGET_MONTHLY_AMOUNT_COLUMN = "Amount77"
 
 # Internal keys
 YEAR_KEY = "year"
@@ -43,14 +47,14 @@ PARTNER_KEY = "partner"
 AMOUNT_KEY = "amount"
 
 # User-facing static text
-ACCOUNT_REPORT_TITLE = "My Report here"
-LATEST_MONTH_LABEL = "Latest month"
-PNAME_LABEL = "PName"
-TOP10_PERCENT_TITLE = "Latest-Month TOP10 Partner Percentages"
-TOP10_AMOUNT_TITLE = "Latest-Month TOP10 plus Others"
-OTHERS_LABEL = "Others"
-TWELVE_MONTH_TITLE = "12-Month Monthly Amount"
-MONTHLY_AMOUNT_LEGEND = "Monthly amount"
+ACCOUNT_REPORT_TITLE = "My Report here12"
+LATEST_MONTH_LABEL = "Latest month13"
+PNAME_LABEL = "PName14"
+TOP10_PERCENT_TITLE = "Latest-Month TOP10 Partner Percentages15"
+TOP10_AMOUNT_TITLE = "Latest-Month TOP10 plus Others16"
+OTHERS_LABEL = "Others17"
+TWELVE_MONTH_TITLE = "12-Month Monthly Amount18"
+MONTHLY_AMOUNT_LEGEND = "Monthly amount19"
 SUCCESS_LABEL = "Created"
 
 # Chart and layout settings
@@ -89,9 +93,9 @@ def read_workbook(workbook_path):
     month = int(year_month[5:7])
 
     history_workbook = load_workbook(HISTORY_PATH, data_only=True)
-    history_sheet = history_workbook[SOURCE_SHEET_NAME]
+    history_sheet = history_workbook[SOURCE_HISTORY_SHEET_NAME]
     history_headers = [str(cell.value) for cell in history_sheet[1]]
-    history_account_index = history_headers.index(ACCOUNT_COLUMN)
+    history_account_index = history_headers.index(SOURCE_ACCOUNT_COLUMN)
     account = next(
         (
             str(values[history_account_index])
@@ -103,7 +107,7 @@ def read_workbook(workbook_path):
     history_workbook.close()
 
     workbook = load_workbook(workbook_path, data_only=True)
-    latest_sheet = workbook[LATEST_MONTH_SHEET]
+    latest_sheet = workbook[TARGET_LATEST_MONTH_SHEET]
     latest_headers = [str(cell.value) for cell in latest_sheet[1]]
     latest_indexes = {header: latest_headers.index(header) for header in latest_headers}
 
@@ -113,11 +117,11 @@ def read_workbook(workbook_path):
             YEAR_KEY: year,
             MONTH_KEY: month,
             ACCOUNT_KEY: account,
-            PARTNER_KEY: str(values[latest_indexes[PARTNER_COLUMN]]),
-            AMOUNT_KEY: float(values[latest_indexes[AMOUNT_COLUMN]]),
+            PARTNER_KEY: str(values[latest_indexes[TARGET_PARTNER_COLUMN]]),
+            AMOUNT_KEY: float(values[latest_indexes[TARGET_AMOUNT_COLUMN]]),
         })
 
-    twelve_sheet = workbook[TWELVE_MONTH_SHEET]
+    twelve_sheet = workbook[TARGET_TWELVE_MONTH_SHEET]
     twelve_headers = [str(cell.value) for cell in twelve_sheet[1]]
     twelve_indexes = {
         header: twelve_headers.index(header)
@@ -126,8 +130,8 @@ def read_workbook(workbook_path):
     monthly_rows = []
     for values in list(twelve_sheet.iter_rows(min_row=2, max_row=13, values_only=True)):
         monthly_rows.append({
-            YEAR_MONTH_COLUMN: str(values[twelve_indexes[YEAR_MONTH_COLUMN]]),
-            MONTHLY_AMOUNT_COLUMN: float(values[twelve_indexes[MONTHLY_AMOUNT_COLUMN]]),
+            TARGET_YEAR_MONTH_COLUMN: str(values[twelve_indexes[TARGET_YEAR_MONTH_COLUMN]]),
+            TARGET_MONTHLY_AMOUNT_COLUMN: float(values[twelve_indexes[TARGET_MONTHLY_AMOUNT_COLUMN]]),
         })
 
     workbook.close()
@@ -173,7 +177,7 @@ def add_pie_chart(slide, labels, values, title):
     add_title(slide, title)
     chart_data = ChartData()
     chart_data.categories = labels
-    chart_data.add_series(AMOUNT_COLUMN, values)
+    chart_data.add_series(TARGET_AMOUNT_COLUMN, values)
     chart = slide.shapes.add_chart(
         XL_CHART_TYPE.PIE,
         COMPACT_LEFT,
@@ -211,7 +215,7 @@ def add_partner_table(slide, labels, values):
     table.columns[0].width = Inches(5.2)
     table.columns[1].width = Inches(2.2)
     table.cell(0, 0).text = PNAME_LABEL
-    table.cell(0, 1).text = AMOUNT_COLUMN
+    table.cell(0, 1).text = TARGET_AMOUNT_COLUMN
     for row_index, (label, amount) in enumerate(zip(labels, values), start=1):
         table.cell(row_index, 0).text = label
         table.cell(row_index, 1).text = f"{amount:,.0f}"
@@ -228,11 +232,11 @@ def add_bar_chart(slide, monthly_rows):
     add_title(slide, TWELVE_MONTH_TITLE)
     chart_data = CategoryChartData()
     chart_data.categories = [
-        row[YEAR_MONTH_COLUMN] for row in monthly_rows
+        row[TARGET_YEAR_MONTH_COLUMN] for row in monthly_rows
     ]
     chart_data.add_series(
         MONTHLY_AMOUNT_LEGEND,
-        [row[MONTHLY_AMOUNT_COLUMN] for row in monthly_rows],
+        [row[TARGET_MONTHLY_AMOUNT_COLUMN] for row in monthly_rows],
     )
     chart = slide.shapes.add_chart(
         XL_CHART_TYPE.COLUMN_CLUSTERED,

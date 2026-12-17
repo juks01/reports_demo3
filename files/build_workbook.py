@@ -14,35 +14,43 @@ HISTORY_PATH = FILES_DIR / HISTORY_FILENAME
 SPREADSHEETS_DIR = FILES_DIR / "spreadsheets"
 WORKBOOK_EXTENSION = ".xlsx"
 
-# Source sheet and column names
-SOURCE_SHEET_NAME = "Sheet1"
-YEAR_COLUMN = "Year"
-MONTH_COLUMN = "Month"
-ACCOUNT_COLUMN = "AName"
-PARTNER_COLUMN = "PName"
-AMOUNT_COLUMN = "Amount"
+# Source history sheet and column names
+SOURCE_HISTORY_SHEET_NAME = "Sheet1"
+SOURCE_YEAR_COLUMN = "Year"
+SOURCE_MONTH_COLUMN = "Month"
+SOURCE_ACCOUNT_COLUMN = "AName"
+SOURCE_PARTNER_COLUMN = "PName"
+SOURCE_AMOUNT_COLUMN = "Amount"
 
-# Target sheet names
-FULL_DATA_SHEET = "Full data"
-LATEST_MONTH_SHEET = "Latest-Month"
-TWELVE_MONTH_SHEET = "12-Month"
+# Target workbook sheet names
+TARGET_FULL_DATA_SHEET = "Full data1"
+TARGET_LATEST_MONTH_SHEET = "Latest-Month2"
+TARGET_TWELVE_MONTH_SHEET = "12-Month3"
 
-# Internal keys and target column names
+# Target workbook column names
+TARGET_YEAR_COLUMN = "Year11"
+TARGET_MONTH_COLUMN = "Month22"
+TARGET_ACCOUNT_COLUMN = "AName33"
+TARGET_PARTNER_COLUMN = "PName44"
+TARGET_AMOUNT_COLUMN = "Amount55"
+TARGET_YEAR_MONTH_COLUMN = "Year-Month66"
+TARGET_MONTHLY_AMOUNT_COLUMN = "Amount77"
+TARGET_PERCENTUAL_COLUMN = "Percentual88"
+
+# Internal keys
 YEAR_KEY = "year"
 MONTH_KEY = "month"
 ACCOUNT_KEY = "account"
 PARTNER_KEY = "partner"
 AMOUNT_KEY = "amount"
 YEAR_MONTH_KEY = "year_month"
-YEAR_MONTH_COLUMN = "Year-Month"
-MONTHLY_AMOUNT_COLUMN = "Amount"
-PERCENTUAL_COLUMN = "Percentual"
 
 # Static text
-SHEET_TITLE_PREFIX = "Account:"
-REPORT_TOTAL_LABEL = "Total"
-LATEST_MONTH_PIE_TITLE = "Latest-Month PName Amounts"
-OTHERS_LABEL = "Others"
+SHEET_TITLE_PREFIX = "Account44:"
+REPORT_TOTAL_LABEL = "Total55"
+LATEST_MONTH_PIE_TITLE = "Excel, Sheet 2, Pie Title"
+TWELVE_MONTH_CHART_TITLE = "Excel, Sheet 3, Chart Title"
+OTHERS_LABEL = "Others66"
 SUCCESS_LABEL = "Created"
 
 # Formatting
@@ -53,8 +61,9 @@ DATA_ROW_HEIGHT = 18
 AMOUNT_FORMAT = "#0"
 PERCENT_FORMAT = "0.00%"
 TOP_COUNT = 10
-PIE_CHART_HEIGHT = 10.5
+PIE_CHART_HEIGHT = 12
 PIE_CHART_WIDTH = 19.5
+PIE_CHART_ANCHOR = "E3"
 
 
 def safe_filename(value):
@@ -64,15 +73,15 @@ def safe_filename(value):
 
 def read_history():
     workbook = load_workbook(HISTORY_PATH, data_only=True)
-    worksheet = workbook[SOURCE_SHEET_NAME]
+    worksheet = workbook[SOURCE_HISTORY_SHEET_NAME]
     rows = list(worksheet.iter_rows(values_only=True))
     headers = [str(value) for value in rows[0]]
     required = {
-        YEAR_COLUMN,
-        MONTH_COLUMN,
-        ACCOUNT_COLUMN,
-        PARTNER_COLUMN,
-        AMOUNT_COLUMN,
+        SOURCE_YEAR_COLUMN,
+        SOURCE_MONTH_COLUMN,
+        SOURCE_ACCOUNT_COLUMN,
+        SOURCE_PARTNER_COLUMN,
+        SOURCE_AMOUNT_COLUMN,
     }
     missing = required.difference(headers)
     if missing:
@@ -82,11 +91,11 @@ def read_history():
     seen = set()
     for values in rows[1:]:
         record = {
-            YEAR_KEY: int(values[indexes[YEAR_COLUMN]]),
-            MONTH_KEY: int(values[indexes[MONTH_COLUMN]]),
-            ACCOUNT_KEY: str(values[indexes[ACCOUNT_COLUMN]]),
-            PARTNER_KEY: str(values[indexes[PARTNER_COLUMN]]),
-            AMOUNT_KEY: float(values[indexes[AMOUNT_COLUMN]]),
+            YEAR_KEY: int(values[indexes[SOURCE_YEAR_COLUMN]]),
+            MONTH_KEY: int(values[indexes[SOURCE_MONTH_COLUMN]]),
+            ACCOUNT_KEY: str(values[indexes[SOURCE_ACCOUNT_COLUMN]]),
+            PARTNER_KEY: str(values[indexes[SOURCE_PARTNER_COLUMN]]),
+            AMOUNT_KEY: float(values[indexes[SOURCE_AMOUNT_COLUMN]]),
         }
         key = (
             record[YEAR_KEY],
@@ -124,11 +133,11 @@ def autosize_columns(worksheet):
 
 def write_full_data(worksheet, records):
     worksheet.append([
-        YEAR_COLUMN,
-        MONTH_COLUMN,
-        ACCOUNT_COLUMN,
-        PARTNER_COLUMN,
-        AMOUNT_COLUMN,
+        TARGET_YEAR_COLUMN,
+        TARGET_MONTH_COLUMN,
+        TARGET_ACCOUNT_COLUMN,
+        TARGET_PARTNER_COLUMN,
+        TARGET_AMOUNT_COLUMN,
     ])
     grouped = {}
     for record in records:
@@ -167,9 +176,9 @@ def write_full_data(worksheet, records):
 
 def write_latest_month(worksheet, records):
     worksheet.append([
-        PARTNER_COLUMN,
-        AMOUNT_COLUMN,
-        PERCENTUAL_COLUMN,
+        TARGET_PARTNER_COLUMN,
+        TARGET_AMOUNT_COLUMN,
+        TARGET_PERCENTUAL_COLUMN,
     ])
     grouped = {}
     for record in records:
@@ -238,11 +247,11 @@ def write_latest_month(worksheet, records):
     chart.dataLabels.showVal = True
     chart.dataLabels.showPercent = False
     chart.dataLabels.showLeaderLines = True
-    worksheet.add_chart(chart, "H2")
+    worksheet.add_chart(chart, PIE_CHART_ANCHOR)
 
 
 def write_twelve_month(worksheet, monthly_totals):
-    worksheet.append([YEAR_MONTH_COLUMN, MONTHLY_AMOUNT_COLUMN])
+    worksheet.append([TARGET_YEAR_MONTH_COLUMN, TARGET_MONTHLY_AMOUNT_COLUMN])
     for (year, month), amount in monthly_totals:
         worksheet.append([f"{year}-{month:02d}", amount])
         worksheet.row_dimensions[worksheet.max_row].height = DATA_ROW_HEIGHT
@@ -259,11 +268,11 @@ def write_twelve_month(worksheet, monthly_totals):
     autosize_columns(worksheet)
 
     chart = BarChart()
-    chart.title = TWELVE_MONTH_SHEET
-    chart.y_axis.title = AMOUNT_COLUMN
-    chart.x_axis.title = YEAR_MONTH_COLUMN
-    chart.height = 7
-    chart.width = 13
+    chart.title = TWELVE_MONTH_CHART_TITLE
+    chart.y_axis.title = TARGET_AMOUNT_COLUMN
+    chart.x_axis.title = TARGET_YEAR_MONTH_COLUMN
+    chart.height = 10
+    chart.width = 16
     data = Reference(worksheet, min_col=2, min_row=1, max_row=13)
     categories = Reference(worksheet, min_col=1, min_row=2, max_row=13)
     chart.add_data(data, titles_from_data=True)
@@ -306,13 +315,13 @@ def main():
 
         workbook = Workbook()
         full_sheet = workbook.active
-        full_sheet.title = FULL_DATA_SHEET
+        full_sheet.title = TARGET_FULL_DATA_SHEET
         write_full_data(full_sheet, account_records)
 
-        latest_sheet = workbook.create_sheet(LATEST_MONTH_SHEET)
+        latest_sheet = workbook.create_sheet(TARGET_LATEST_MONTH_SHEET)
         write_latest_month(latest_sheet, latest_records)
 
-        twelve_sheet = workbook.create_sheet(TWELVE_MONTH_SHEET)
+        twelve_sheet = workbook.create_sheet(TARGET_TWELVE_MONTH_SHEET)
         write_twelve_month(twelve_sheet, monthly_totals)
 
         workbook.save(output_path)
