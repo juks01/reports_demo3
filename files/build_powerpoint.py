@@ -219,6 +219,8 @@ def add_partner_table(slide, labels, values):
         for cell in row.cells:
             cell.margin_left = Inches(0.08)
             cell.margin_right = Inches(0.08)
+            for paragraph in cell.text_frame.paragraphs:
+                paragraph.font.size = Pt(14)
 
 
 def add_bar_chart(slide, monthly_rows):
