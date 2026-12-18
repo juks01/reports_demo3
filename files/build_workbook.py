@@ -59,11 +59,11 @@ AMOUNT_KEY = "amount"
 YEAR_MONTH_KEY = "year_month"
 
 # Static text
-SHEET_TITLE_PREFIX = "Account44:"
-REPORT_TOTAL_LABEL = "Total55"
-LATEST_MONTH_PIE_TITLE = "Excel, Sheet 2, Pie Title"
-TWELVE_MONTH_CHART_TITLE = "Excel, Sheet 3, Chart Title"
-OTHERS_LABEL = "Others66"
+SHEET_TITLE_PREFIX = "Account:"
+REPORT_TOTAL_LABEL = "Total"
+LATEST_MONTH_PIE_TITLE = "Latest-Month PName Amounts"
+TWELVE_MONTH_CHART_TITLE = "12-Month"
+OTHERS_LABEL = "Others"
 SUCCESS_LABEL = "Created"
 
 # Formatting
@@ -74,13 +74,16 @@ DATA_ROW_HEIGHT = 18
 AMOUNT_FORMAT = "#0"
 PERCENT_FORMAT = "0.00%"
 TOP_COUNT = 10
-PIE_CHART_HEIGHT = 12
-PIE_CHART_WIDTH = 19.5
-PIE_CHART_ANCHOR = "E3"
+PIE_CHART_HEIGHT = 14.4
+PIE_CHART_WIDTH = 23.4
+PIE_CHART_ANCHOR = "D2"
 
 
 def safe_filename(value):
-    value = re.sub(r"[^A-Za-z0-9]+", "_", str(value)).strip("_")
+    value = re.sub(r"_+", "_", "".join(
+        character if character.isalnum() else "_"
+        for character in str(value)
+    )).strip("_")
     return value or "Account"
 
 
@@ -299,6 +302,7 @@ def write_latest_month(worksheet, records):
     chart.dataLabels.showVal = True
     chart.dataLabels.showPercent = False
     chart.dataLabels.showLeaderLines = True
+    chart.dataLabels.dLblPos = "bestFit"
     worksheet.add_chart(chart, PIE_CHART_ANCHOR)
 
 
@@ -323,6 +327,9 @@ def write_twelve_month(worksheet, monthly_totals):
     chart.title = TWELVE_MONTH_CHART_TITLE
     chart.y_axis.title = TARGET_AMOUNT_COLUMN
     chart.x_axis.title = TARGET_YEAR_MONTH_COLUMN
+    chart.x_axis.tickLblPos = "low"
+    chart.x_axis.tickLblSkip = 1
+    chart.x_axis.tickMarkSkip = 1
     chart.height = 10
     chart.width = 16
     data = Reference(worksheet, min_col=2, min_row=1, max_row=13)

@@ -6,8 +6,7 @@ from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.chart.data import ChartData, CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
-from pptx.enum.shapes import PP_PLACEHOLDER
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.text import PP_ALIGN, MSO_VERTICAL_ANCHOR
 from pptx.dml.color import RGBColor
 from pptx.util import Inches, Pt
 
@@ -25,20 +24,20 @@ POWERPOINT_EXTENSION = ".pptx"
 
 # Source history sheet and column names
 SOURCE_HISTORY_SHEET_NAME = "Sheet1"
-SOURCE_YEAR_COLUMN = "Year11"
-SOURCE_MONTH_COLUMN = "Month22"
+SOURCE_YEAR_COLUMN = "Year"
+SOURCE_MONTH_COLUMN = "Month"
 SOURCE_ACCOUNT_COLUMN = "AName"
-SOURCE_PARTNER_COLUMN = "PName44"
-SOURCE_AMOUNT_COLUMN = "Amount55"
+SOURCE_PARTNER_COLUMN = "PName"
+SOURCE_AMOUNT_COLUMN = "Amount"
 
 # Target workbook sheet and column names
-TARGET_FULL_DATA_SHEET = "Full data1"
-TARGET_LATEST_MONTH_SHEET = "Latest-Month2"
-TARGET_TWELVE_MONTH_SHEET = "12-Month3"
-TARGET_PARTNER_COLUMN = "PName44"
-TARGET_AMOUNT_COLUMN = "Amount55"
-TARGET_YEAR_MONTH_COLUMN = "Year-Month66"
-TARGET_MONTHLY_AMOUNT_COLUMN = "Amount77"
+TARGET_FULL_DATA_SHEET = "Full data"
+TARGET_LATEST_MONTH_SHEET = "Latest-Month"
+TARGET_TWELVE_MONTH_SHEET = "12-Month"
+TARGET_PARTNER_COLUMN = "PName"
+TARGET_AMOUNT_COLUMN = "Amount"
+TARGET_YEAR_MONTH_COLUMN = "Year-Month"
+TARGET_MONTHLY_AMOUNT_COLUMN = "Amount"
 
 # Internal keys
 YEAR_KEY = "year"
@@ -77,10 +76,20 @@ TITLE_FONT_SIZE = Pt(26)
 SUBTITLE_FONT_SIZE = Pt(16)
 SMALL_FONT_SIZE = Pt(12)
 CHART_TITLE_FONT_SIZE = Pt(20)
+FRONT_HEADER_LEFT = Inches(0.9)
+FRONT_HEADER_TOP = Inches(2.35)
+FRONT_HEADER_WIDTH = Inches(11.8)
+FRONT_HEADER_LINE_HEIGHT = Inches(0.9)
+FRONT_HEADER_SUBTITLE_GAP = Inches(0.05)
+FRONT_HEADER_FIRST_FONT_SIZE = Pt(30)
+FRONT_HEADER_SECOND_FONT_SIZE = Pt(18)
 
 
 def safe_filename(value):
-    value = re.sub(r"[^A-Za-z0-9]+", "_", str(value)).strip("_")
+    value = re.sub(r"_+", "_", "".join(
+        character if character.isalnum() else "_"
+        for character in str(value)
+    )).strip("_")
     return value or "Account"
 
 
@@ -166,25 +175,47 @@ def add_title(slide, text):
 
 
 def populate_front_page(slide, account, year, month, partner_names):
-    title_placeholder = None
-    subtitle_placeholder = None
-    for shape in slide.placeholders:
-        placeholder_type = shape.placeholder_format.type
-        if placeholder_type in (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE):
-            title_placeholder = shape
-        elif placeholder_type in (
-            PP_PLACEHOLDER.SUBTITLE,
-            PP_PLACEHOLDER.BODY,
-        ):
-            subtitle_placeholder = shape
+    clear_slide(slide)
 
-    if title_placeholder is None:
-        raise ValueError("Front-page slide has no title placeholder")
-    if subtitle_placeholder is None:
-        raise ValueError("Front-page slide has no subtitle placeholder")
+    first_line = slide.shapes.add_textbox(
+        FRONT_HEADER_LEFT,
+        FRONT_HEADER_TOP,
+        FRONT_HEADER_WIDTH,
+        FRONT_HEADER_LINE_HEIGHT,
+    )
+    first_frame = first_line.text_frame
+    first_frame.vertical_anchor = MSO_VERTICAL_ANCHOR.MIDDLE
+    first_frame.margin_left = 0
+    first_frame.margin_right = 0
+    first_paragraph = first_frame.paragraphs[0]
+    first_paragraph.text = f"{ACCOUNT_REPORT_TITLE} {month:02d}/{year}"
+    first_paragraph.alignment = PP_ALIGN.LEFT
+    set_text_style(
+        first_paragraph.runs[0],
+        FRONT_HEADER_FIRST_FONT_SIZE,
+        bold=True,
+        color=BLACK,
+    )
 
-    title_placeholder.text = f"{ACCOUNT_REPORT_TITLE} {month:02d}/{year}"
-    subtitle_placeholder.text = account
+    second_line = slide.shapes.add_textbox(
+        FRONT_HEADER_LEFT,
+        FRONT_HEADER_TOP + FRONT_HEADER_LINE_HEIGHT + FRONT_HEADER_SUBTITLE_GAP,
+        FRONT_HEADER_WIDTH,
+        FRONT_HEADER_LINE_HEIGHT,
+    )
+    second_frame = second_line.text_frame
+    second_frame.vertical_anchor = MSO_VERTICAL_ANCHOR.MIDDLE
+    second_frame.margin_left = 0
+    second_frame.margin_right = 0
+    second_paragraph = second_frame.paragraphs[0]
+    second_paragraph.text = account
+    second_paragraph.alignment = PP_ALIGN.LEFT
+    set_text_style(
+        second_paragraph.runs[0],
+        FRONT_HEADER_SECOND_FONT_SIZE,
+        bold=False,
+        color=BLACK,
+    )
 
 
 def add_pie_chart(slide, labels, values, title):
