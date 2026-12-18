@@ -1,4 +1,5 @@
 import re
+from datetime import date
 from pathlib import Path
 from openpyxl import load_workbook, Workbook
 from openpyxl.chart import BarChart, PieChart, Reference
@@ -13,6 +14,11 @@ HISTORY_FILENAME = "history.xlsx"
 HISTORY_PATH = FILES_DIR / HISTORY_FILENAME
 SPREADSHEETS_DIR = FILES_DIR / "spreadsheets"
 WORKBOOK_EXTENSION = ".xlsx"
+ERROR_WORKBOOK_PREFIX = "errors_"
+ERROR_WORKBOOK_SHEET_NAME = "Errors"
+SOURCE_ROW_COLUMN = "Source row"
+ERROR_REASON_COLUMN = "Error reason"
+ERROR_EMPTY_VALUE_TEXT = "Empty or invalid source value"
 
 # Source history sheet and column names
 SOURCE_HISTORY_SHEET_NAME = "Sheet1"
@@ -21,6 +27,13 @@ SOURCE_MONTH_COLUMN = "Month"
 SOURCE_ACCOUNT_COLUMN = "AName"
 SOURCE_PARTNER_COLUMN = "PName"
 SOURCE_AMOUNT_COLUMN = "Amount"
+SOURCE_ERROR_COLUMN_NAMES = (
+    SOURCE_YEAR_COLUMN,
+    SOURCE_MONTH_COLUMN,
+    SOURCE_ACCOUNT_COLUMN,
+    SOURCE_PARTNER_COLUMN,
+    SOURCE_AMOUNT_COLUMN,
+)
 
 # Target workbook sheet names
 TARGET_FULL_DATA_SHEET = "Full data1"
@@ -88,14 +101,41 @@ def read_history():
         raise ValueError(f"Missing required columns: {sorted(missing)}")
     indexes = {header: headers.index(header) for header in headers}
     grouped = {}
-    for values in rows[1:]:
-        record = {
-            YEAR_KEY: int(values[indexes[SOURCE_YEAR_COLUMN]]),
-            MONTH_KEY: int(values[indexes[SOURCE_MONTH_COLUMN]]),
-            ACCOUNT_KEY: str(values[indexes[SOURCE_ACCOUNT_COLUMN]]),
-            PARTNER_KEY: str(values[indexes[SOURCE_PARTNER_COLUMN]]),
-            AMOUNT_KEY: float(values[indexes[SOURCE_AMOUNT_COLUMN]]),
+    errors = []
+    for source_row, values in enumerate(rows[1:], start=2):
+        source_values = {
+            SOURCE_YEAR_COLUMN: values[indexes[SOURCE_YEAR_COLUMN]],
+            SOURCE_MONTH_COLUMN: values[indexes[SOURCE_MONTH_COLUMN]],
+            SOURCE_ACCOUNT_COLUMN: values[indexes[SOURCE_ACCOUNT_COLUMN]],
+            SOURCE_PARTNER_COLUMN: values[indexes[SOURCE_PARTNER_COLUMN]],
+            SOURCE_AMOUNT_COLUMN: values[indexes[SOURCE_AMOUNT_COLUMN]],
         }
+        if any(value is None or str(value).strip() == "" for value in source_values.values()):
+            error_values = [source_row]
+            error_values.extend(
+                source_values[column] for column in SOURCE_ERROR_COLUMN_NAMES
+            )
+            error_values.append(ERROR_EMPTY_VALUE_TEXT)
+            errors.append(error_values)
+            continue
+
+        try:
+            record = {
+                YEAR_KEY: int(source_values[SOURCE_YEAR_COLUMN]),
+                MONTH_KEY: int(source_values[SOURCE_MONTH_COLUMN]),
+                ACCOUNT_KEY: str(source_values[SOURCE_ACCOUNT_COLUMN]).strip(),
+                PARTNER_KEY: str(source_values[SOURCE_PARTNER_COLUMN]).strip(),
+                AMOUNT_KEY: float(source_values[SOURCE_AMOUNT_COLUMN]),
+            }
+        except (TypeError, ValueError, OverflowError):
+            error_values = [source_row]
+            error_values.extend(
+                source_values[column] for column in SOURCE_ERROR_COLUMN_NAMES
+            )
+            error_values.append(ERROR_EMPTY_VALUE_TEXT)
+            errors.append(error_values)
+            continue
+
         key = (
             record[YEAR_KEY],
             record[MONTH_KEY],
@@ -104,7 +144,7 @@ def read_history():
         )
         grouped[key] = grouped.get(key, 0) + record[AMOUNT_KEY]
 
-    return [
+    records = [
         {
             YEAR_KEY: year,
             MONTH_KEY: month,
@@ -114,6 +154,8 @@ def read_history():
         }
         for (year, month, account, partner), amount in grouped.items()
     ]
+    workbook.close()
+    return records, errors
 
 
 def get_rolling_months(records):
@@ -287,9 +329,33 @@ def write_twelve_month(worksheet, monthly_totals):
     worksheet.add_chart(chart, "D2")
 
 
+def write_error_workbook(error_rows):
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = ERROR_WORKBOOK_SHEET_NAME
+    worksheet.append([
+        SOURCE_ROW_COLUMN,
+        *SOURCE_ERROR_COLUMN_NAMES,
+        ERROR_REASON_COLUMN,
+    ])
+    for error_row in error_rows:
+        worksheet.append(error_row)
+    style_header(worksheet)
+    autosize_columns(worksheet)
+    worksheet.freeze_panes = "A2"
+
+    current_date = date.today().isoformat()
+    output_name = f"{ERROR_WORKBOOK_PREFIX}{current_date}{WORKBOOK_EXTENSION}"
+    output_path = FILES_DIR / output_name
+    workbook.save(output_path)
+    print(f"{SUCCESS_LABEL}: {output_path}")
+
+
 def main():
     SPREADSHEETS_DIR.mkdir(parents=True, exist_ok=True)
-    records = read_history()
+    records, error_rows = read_history()
+    if error_rows:
+        write_error_workbook(error_rows)
     months = get_rolling_months(records)
     latest_month = months[-1]
 
