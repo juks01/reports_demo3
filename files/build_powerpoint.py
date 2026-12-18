@@ -1,8 +1,9 @@
 import re
+from datetime import date
 from pathlib import Path
 from collections import defaultdict
 
-from openpyxl import load_workbook
+from openpyxl import load_workbook, Workbook
 from pptx import Presentation
 from pptx.chart.data import ChartData, CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
@@ -21,6 +22,11 @@ HISTORY_FILENAME = "history.xlsx"
 HISTORY_PATH = FILES_DIR / HISTORY_FILENAME
 WORKBOOK_EXTENSION = ".xlsx"
 POWERPOINT_EXTENSION = ".pptx"
+ERROR_WORKBOOK_PREFIX = "errors_"
+ERROR_WORKBOOK_SHEET_NAME = "Errors"
+SOURCE_ROW_COLUMN = "Source row"
+ERROR_REASON_COLUMN = "Error reason"
+ERROR_EMPTY_VALUE_TEXT = "Empty or invalid source value"
 
 # Source history sheet and column names
 SOURCE_HISTORY_SHEET_NAME = "Sheet1"
@@ -29,6 +35,13 @@ SOURCE_MONTH_COLUMN = "Month"
 SOURCE_ACCOUNT_COLUMN = "AName"
 SOURCE_PARTNER_COLUMN = "PName"
 SOURCE_AMOUNT_COLUMN = "Amount"
+SOURCE_ERROR_COLUMN_NAMES = (
+    SOURCE_YEAR_COLUMN,
+    SOURCE_MONTH_COLUMN,
+    SOURCE_ACCOUNT_COLUMN,
+    SOURCE_PARTNER_COLUMN,
+    SOURCE_AMOUNT_COLUMN,
+)
 
 # Target workbook sheet and column names
 TARGET_FULL_DATA_SHEET = "Full data"
@@ -93,7 +106,83 @@ def safe_filename(value):
     return value or "Account"
 
 
-def read_workbook(workbook_path):
+def read_source_history():
+    workbook = load_workbook(HISTORY_PATH, data_only=True)
+    worksheet = workbook[SOURCE_HISTORY_SHEET_NAME]
+    rows = list(worksheet.iter_rows(values_only=True))
+    headers = [str(value) for value in rows[0]]
+    required = set(SOURCE_ERROR_COLUMN_NAMES)
+    missing = required.difference(headers)
+    if missing:
+        raise ValueError(f"Missing required columns: {sorted(missing)}")
+
+    indexes = {header: headers.index(header) for header in headers}
+    accounts = {}
+    errors = []
+    for source_row, values in enumerate(rows[1:], start=2):
+        source_values = {
+            column: values[indexes[column]]
+            for column in SOURCE_ERROR_COLUMN_NAMES
+        }
+        if any(
+            value is None or str(value).strip() == ""
+            for value in source_values.values()
+        ):
+            errors.append([
+                source_row,
+                *(source_values[column] for column in SOURCE_ERROR_COLUMN_NAMES),
+                ERROR_EMPTY_VALUE_TEXT,
+            ])
+            continue
+
+        try:
+            year = int(source_values[SOURCE_YEAR_COLUMN])
+            month = int(source_values[SOURCE_MONTH_COLUMN])
+            account = str(source_values[SOURCE_ACCOUNT_COLUMN]).strip()
+            partner = str(source_values[SOURCE_PARTNER_COLUMN]).strip()
+            amount = float(source_values[SOURCE_AMOUNT_COLUMN])
+        except (TypeError, ValueError, OverflowError):
+            errors.append([
+                source_row,
+                *(source_values[column] for column in SOURCE_ERROR_COLUMN_NAMES),
+                ERROR_EMPTY_VALUE_TEXT,
+            ])
+            continue
+
+        if not account or not partner:
+            errors.append([
+                source_row,
+                *(source_values[column] for column in SOURCE_ERROR_COLUMN_NAMES),
+                ERROR_EMPTY_VALUE_TEXT,
+            ])
+            continue
+        accounts[safe_filename(account)] = account
+    workbook.close()
+    return accounts, errors
+
+
+def write_error_workbook(error_rows):
+    if not error_rows:
+        return
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = ERROR_WORKBOOK_SHEET_NAME
+    worksheet.append([
+        SOURCE_ROW_COLUMN,
+        *SOURCE_ERROR_COLUMN_NAMES,
+        ERROR_REASON_COLUMN,
+    ])
+    for error_row in error_rows:
+        worksheet.append(error_row)
+    output_path = (
+        FILES_DIR
+        / f"{ERROR_WORKBOOK_PREFIX}{date.today().isoformat()}{WORKBOOK_EXTENSION}"
+    )
+    workbook.save(output_path)
+    print(f"{SUCCESS_LABEL}: {output_path}")
+
+
+def read_workbook(workbook_path, source_accounts):
     match = re.match(r"^(.*)_([0-9]{4}-([0-9]{2}))$", workbook_path.stem)
     if not match:
         raise ValueError(f"Invalid workbook filename: {workbook_path.name}")
@@ -101,35 +190,38 @@ def read_workbook(workbook_path):
     year_month = match.group(2)
     year = int(year_month[:4])
     month = int(year_month[5:7])
-
-    history_workbook = load_workbook(HISTORY_PATH, data_only=True)
-    history_sheet = history_workbook[SOURCE_HISTORY_SHEET_NAME]
-    history_headers = [str(cell.value) for cell in history_sheet[1]]
-    history_account_index = history_headers.index(SOURCE_ACCOUNT_COLUMN)
-    account = next(
-        (
-            str(values[history_account_index])
-            for values in history_sheet.iter_rows(min_row=2, values_only=True)
-            if safe_filename(str(values[history_account_index])) == safe_account
-        ),
-        safe_account,
-    )
-    history_workbook.close()
+    account = source_accounts.get(safe_account, safe_account)
 
     workbook = load_workbook(workbook_path, data_only=True)
     latest_sheet = workbook[TARGET_LATEST_MONTH_SHEET]
     latest_headers = [str(cell.value) for cell in latest_sheet[1]]
     latest_indexes = {header: latest_headers.index(header) for header in latest_headers}
 
-    latest_rows = []
+    grouped_latest = defaultdict(float)
     for values in list(latest_sheet.iter_rows(min_row=2, values_only=True)):
-        latest_rows.append({
+        partner_value = values[latest_indexes[TARGET_PARTNER_COLUMN]]
+        amount_value = values[latest_indexes[TARGET_AMOUNT_COLUMN]]
+        if partner_value is None or str(partner_value).strip() == "":
+            continue
+        if amount_value is None or str(amount_value).strip() == "":
+            continue
+        try:
+            partner = str(partner_value).strip()
+            amount = float(amount_value)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        grouped_latest[partner] += amount
+
+    latest_rows = [
+        {
             YEAR_KEY: year,
             MONTH_KEY: month,
             ACCOUNT_KEY: account,
-            PARTNER_KEY: str(values[latest_indexes[TARGET_PARTNER_COLUMN]]),
-            AMOUNT_KEY: float(values[latest_indexes[TARGET_AMOUNT_COLUMN]]),
-        })
+            PARTNER_KEY: partner,
+            AMOUNT_KEY: amount,
+        }
+        for partner, amount in grouped_latest.items()
+    ]
 
     twelve_sheet = workbook[TARGET_TWELVE_MONTH_SHEET]
     twelve_headers = [str(cell.value) for cell in twelve_sheet[1]]
@@ -139,15 +231,23 @@ def read_workbook(workbook_path):
     }
     monthly_rows = []
     for values in list(twelve_sheet.iter_rows(min_row=2, max_row=13, values_only=True)):
+        year_month_value = values[twelve_indexes[TARGET_YEAR_MONTH_COLUMN]]
+        amount_value = values[twelve_indexes[TARGET_MONTHLY_AMOUNT_COLUMN]]
+        if year_month_value is None or str(year_month_value).strip() == "":
+            continue
+        if amount_value is None or str(amount_value).strip() == "":
+            continue
+        try:
+            amount = float(amount_value)
+        except (TypeError, ValueError, OverflowError):
+            continue
         monthly_rows.append({
-            TARGET_YEAR_MONTH_COLUMN: str(values[twelve_indexes[TARGET_YEAR_MONTH_COLUMN]]),
-            TARGET_MONTHLY_AMOUNT_COLUMN: float(values[twelve_indexes[TARGET_MONTHLY_AMOUNT_COLUMN]]),
+            TARGET_YEAR_MONTH_COLUMN: str(year_month_value).strip(),
+            TARGET_MONTHLY_AMOUNT_COLUMN: amount,
         })
 
     workbook.close()
-    if not latest_rows:
-        raise ValueError(f"No latest-month rows in {workbook_path}")
-    return latest_rows, monthly_rows
+    return latest_rows, monthly_rows, account, year, month
 
 
 def clear_slide(slide):
@@ -301,6 +401,9 @@ def add_bar_chart(slide, monthly_rows):
 
 def main():
     SLIDESHOWS_DIR.mkdir(parents=True, exist_ok=True)
+    source_accounts, error_rows = read_source_history()
+    write_error_workbook(error_rows)
+
     workbook_paths = sorted(SPREADSHEETS_DIR.glob(f"*{WORKBOOK_EXTENSION}"))
     if not workbook_paths:
         raise ValueError("No split workbooks found")
@@ -309,10 +412,10 @@ def main():
         presentation = Presentation(str(TEMPLATE_PATH))
         if len(presentation.slides) != 4:
             raise ValueError("Template must contain exactly four slides")
-        latest_rows, monthly_rows = read_workbook(workbook_path)
-        account = latest_rows[0][ACCOUNT_KEY]
-        year = latest_rows[0][YEAR_KEY]
-        month = latest_rows[0][MONTH_KEY]
+        latest_rows, monthly_rows, account, year, month = read_workbook(
+            workbook_path,
+            source_accounts,
+        )
 
         partner_totals = defaultdict(float)
         for row in latest_rows:
