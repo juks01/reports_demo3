@@ -5,3 +5,4 @@ __pycache__/
 
 files/slideshows/*
 files/spreadsheets/*
+files/errors*.xlsx

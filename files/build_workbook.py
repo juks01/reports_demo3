@@ -251,17 +251,21 @@ def write_latest_month(worksheet, records):
     monthly_grant_total = sum(amount for _, amount in ordered)
     top_amounts = ordered[:TOP_COUNT]
     other_amount = sum(amount for _, amount in ordered[TOP_COUNT:])
-    table_rows = top_amounts
-    first_key = ordered[0][0]
-    table_rows = top_amounts + [(
-        (
-            first_key[0],
-            first_key[1],
-            first_key[2],
-            OTHERS_LABEL,
-        ),
-        other_amount,
-    )]
+    if ordered:
+        table_rows = top_amounts + [(
+            (
+                ordered[0][0][0],
+                ordered[0][0][1],
+                ordered[0][0][2],
+                OTHERS_LABEL,
+            ),
+            other_amount,
+        )]
+    else:
+        table_rows = [(
+            (0, 0, "", OTHERS_LABEL),
+            0,
+        )]
 
     for (year, month, account, partner), amount in table_rows:
         percentage = amount / monthly_grant_total if monthly_grant_total else 0
