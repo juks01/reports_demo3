@@ -6,6 +6,7 @@ from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.chart.data import ChartData, CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+from pptx.enum.shapes import PP_PLACEHOLDER
 from pptx.enum.text import PP_ALIGN
 from pptx.dml.color import RGBColor
 from pptx.util import Inches, Pt
@@ -47,7 +48,7 @@ PARTNER_KEY = "partner"
 AMOUNT_KEY = "amount"
 
 # User-facing static text
-ACCOUNT_REPORT_TITLE = "My Report here12"
+ACCOUNT_REPORT_TITLE = "My Report here"
 LATEST_MONTH_LABEL = "Latest month13"
 PNAME_LABEL = "PName14"
 TOP10_PERCENT_TITLE = "Latest-Month TOP10 Partner Percentages15"
@@ -165,9 +166,23 @@ def add_title(slide, text):
 
 
 def populate_front_page(slide, account, year, month, partner_names):
-    front_placeholders = list(slide.placeholders)
-    title_placeholder = front_placeholders[0]
-    subtitle_placeholder = front_placeholders[1]
+    title_placeholder = None
+    subtitle_placeholder = None
+    for shape in slide.placeholders:
+        placeholder_type = shape.placeholder_format.type
+        if placeholder_type in (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE):
+            title_placeholder = shape
+        elif placeholder_type in (
+            PP_PLACEHOLDER.SUBTITLE,
+            PP_PLACEHOLDER.BODY,
+        ):
+            subtitle_placeholder = shape
+
+    if title_placeholder is None:
+        raise ValueError("Front-page slide has no title placeholder")
+    if subtitle_placeholder is None:
+        raise ValueError("Front-page slide has no subtitle placeholder")
+
     title_placeholder.text = f"{ACCOUNT_REPORT_TITLE} {month:02d}/{year}"
     subtitle_placeholder.text = account
 
