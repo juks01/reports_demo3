@@ -87,8 +87,7 @@ def read_history():
     if missing:
         raise ValueError(f"Missing required columns: {sorted(missing)}")
     indexes = {header: headers.index(header) for header in headers}
-    records = []
-    seen = set()
+    grouped = {}
     for values in rows[1:]:
         record = {
             YEAR_KEY: int(values[indexes[SOURCE_YEAR_COLUMN]]),
@@ -103,11 +102,18 @@ def read_history():
             record[ACCOUNT_KEY],
             record[PARTNER_KEY],
         )
-        if key in seen:
-            raise ValueError(f"Duplicate history key: {key}")
-        seen.add(key)
-        records.append(record)
-    return records
+        grouped[key] = grouped.get(key, 0) + record[AMOUNT_KEY]
+
+    return [
+        {
+            YEAR_KEY: year,
+            MONTH_KEY: month,
+            ACCOUNT_KEY: account,
+            PARTNER_KEY: partner,
+            AMOUNT_KEY: amount,
+        }
+        for (year, month, account, partner), amount in grouped.items()
+    ]
 
 
 def get_rolling_months(records):
